@@ -181,7 +181,7 @@ async fn process_one_item(
                 });
             }
         }
-        ContentItem::Unknown => cli::unknown_content_item(),
+        ContentItem::Unknown => log_warn!("Post item with unknown content"),
     }
 
     Ok(())

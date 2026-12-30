@@ -1,3 +1,8 @@
+pub mod book;
+pub mod cli_args;
+pub mod library;
+pub mod non_interactive;
+
 pub(crate) mod blog_index;
 pub(crate) mod checks;
 pub(crate) mod cli;
@@ -19,7 +24,9 @@ pub(crate) mod url_context;
 
 pub use cli::{print_error, print_help};
 pub use config::{
-    AppConfig, CommentsConfig, clear_auth, get_download_path, load_config, save_config, sync_auth,
+    AppConfig, CommentsConfig, clear_auth, get_config_path_override, get_download_path,
+    load_config, load_config_from, read_secret_file, save_config, save_config_to,
+    set_config_path_override, sync_auth, sync_auth_quiet, write_secret_file_atomic,
 };
 pub use console_logger::ConsoleLogger;
 pub use download_options::{

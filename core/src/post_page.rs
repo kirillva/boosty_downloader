@@ -1,16 +1,17 @@
 use anyhow::{Context, Result};
 use chrono::DateTime;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::fs;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextStyle {
     Unstyled,
     Bold,
     Italic,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Block {
     Text {
         text: String,
@@ -50,24 +51,37 @@ pub enum Block {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommentView {
+    #[serde(default)]
     pub author: String,
+    #[serde(default)]
     pub created_at: i64,
+    #[serde(default)]
     pub level: u8,
+    #[serde(default)]
     pub blocks: Vec<Block>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PostPage {
+    #[serde(skip)]
     pub folder: PathBuf,
+    #[serde(default)]
     pub post_id: String,
+    #[serde(default)]
     pub title: String,
+    #[serde(default)]
     pub created_at: i64,
+    #[serde(default)]
     pub author: String,
+    #[serde(default)]
     pub blog: String,
+    #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default)]
     pub body: Vec<Block>,
+    #[serde(default)]
     pub comments: Vec<CommentView>,
 }
 
@@ -106,6 +120,18 @@ pub async fn write_post_page(page: &PostPage) -> Result<()> {
     fs::write(&path, html)
         .await
         .with_context(|| format!("Failed to write HTML file '{}'", path.display()))?;
+    Ok(())
+}
+
+/// Save the structured post (`post.json`) next to `index.html`.
+///
+/// The post folder path itself is not stored in the JSON (`#[serde(skip)]`).
+pub async fn write_post_json(page: &PostPage) -> Result<()> {
+    let data = serde_json::to_vec_pretty(page).context("Failed to serialize post JSON")?;
+    let path = page.folder.join("post.json");
+    fs::write(&path, data)
+        .await
+        .with_context(|| format!("Failed to write post JSON '{}'", path.display()))?;
     Ok(())
 }
 
@@ -377,6 +403,54 @@ mod tests {
         assert!(html.contains("href=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\""));
         assert!(html.contains("Смотреть на YouTube"));
         assert!(!html.contains("&list="));
+    }
+
+    #[tokio::test]
+    async fn post_json_roundtrip_has_structured_fields_and_no_folder() {
+        let dir = std::env::temp_dir().join(format!(
+            "boosty_post_json_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).await.unwrap();
+        let mut page = sample_page(
+            vec![
+                Block::Text {
+                    text: "Hi".into(),
+                    style: TextStyle::Bold,
+                },
+                Block::ParagraphBreak,
+                Block::Link {
+                    text: "site".into(),
+                    url: "https://example.com".into(),
+                },
+            ],
+            vec![],
+        );
+        page.folder = dir.clone();
+        page.tags = vec!["Tag".into(), "Another".into()];
+        write_post_json(&page).await.unwrap();
+
+        let raw = fs::read_to_string(dir.join("post.json")).await.unwrap();
+        let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(value["post_id"], "abc");
+        assert_eq!(value["title"], "Hello <world>");
+        assert_eq!(value["author"], "Ann");
+        assert_eq!(value["blog"], "ann-blog");
+        assert_eq!(value["tags"], serde_json::json!(["Tag", "Another"]));
+        assert!(value["body"].is_array());
+        assert!(value["comments"].is_array());
+        assert!(value.get("folder").is_none());
+
+        let restored: PostPage = serde_json::from_str(&raw).unwrap();
+        assert_eq!(restored.post_id, "abc");
+        assert_eq!(restored.body, page.body);
+        assert!(restored.folder.as_os_str().is_empty());
+
+        let _ = fs::remove_dir_all(&dir).await;
     }
 
     #[test]

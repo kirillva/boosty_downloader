@@ -85,6 +85,7 @@ async fn process_one(
         })?;
 
     post_page::write_post_page(page).await?;
+    post_page::write_post_json(page).await?;
 
     Ok(())
 }

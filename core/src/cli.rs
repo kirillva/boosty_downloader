@@ -272,6 +272,7 @@ pub fn show_download_result(result: DownloadResult, file_name: &str, post_title:
     }
 }
 
+#[allow(dead_code)]
 pub fn unknown_content_item() {
     info("Post item with unknown content");
 }
@@ -337,8 +338,8 @@ pub fn comments_toggled(status: &str) {
 }
 
 pub fn error_while_loading_config(e: &Error) {
-    error(&format!("Error while loading config: {e}"));
-    warning("Config will be reset to default");
+    crate::log_error!("Error while loading config: {e}");
+    crate::log_warn!("Config will be reset to default");
 }
 
 pub fn print_help() {
@@ -348,43 +349,60 @@ pub fn print_help() {
 const HELP_TEXT: &str = "\
 boosty_downloader_cli
 
-Interactive downloader. Pick an action from the menu.
-Run with -h or --help to print this text and exit.
+Interactive
+  Run without arguments to open the interactive menu.
+  Run with -h or --help to print this text and exit.
+  Auth: an access token is enough for most downloads. In the browser, open
+  boosty.to, then F12 -> Application -> Local Storage -> https://boosty.to and
+  copy the access token from the auth value, without quotes. A refresh token
+  plus the device ID (_clientId) lets the app refresh the access token (this
+  can log you out of Boosty in the browser).
 
-Auth
-  An access token is enough for most downloads. In the browser, open boosty.to,
-  then F12 -> Application -> Local Storage -> https://boosty.to. Copy the access
-  token from the auth value, without quotes.
-  A refresh token from the same auth value plus the device ID (_clientId) lets
-  the app refresh the access token. Using refresh can log you out of Boosty in
-  the browser.
+Non-interactive download
+  --url <URL>                  Boosty blog/post/bundle URL; repeatable, comma list allowed
+  --urls-file <PATH>           File with URLs, one per line (empty lines ignored)
+  --offset-url <URL>           Offset post URL (only when exactly one URL is given)
+  --download-path <DIR>        Override library/download directory for this run
+  --posts-limit <N>            Override posts limit for this run (N >= 1)
+  --comments <on|off>          Override comments download for this run
+  --download-options <LIST>    Comma list: video,audio,images,texts,files
+  --video-quality <Q>          ultra_hd|full_hd|high|medium|low (default ultra_hd)
+  --access-token-file <PATH>   File with the access token
+  --refresh-token-file <PATH>  File with the refresh token (requires --client-id-file)
+  --client-id-file <PATH>      File with the client id / device id (requires --refresh-token-file)
+  --config <PATH>              Path to config.json for this process (any mode)
+  --json                       Print exactly one JSON summary line to stdout
 
-URLs
-  Blog:   https://boosty.to/{blog}
-  Post:   https://boosty.to/{blog}/posts/{id}
-  Bundle: https://boosty.to/{blog}/bundle/{id}
-  Offset is an optional post URL and applies only to a blog feed: download
-  starts from that post. The posts limit (default 100) caps a blog feed, a
-  bundle, and Check blog.
-
-Files
-  Saved to Downloads/boosty-downloader unless another path is set.
+  URLs:
+    Blog:   https://boosty.to/{blog}
+    Post:   https://boosty.to/{blog}/posts/{id}
+    Bundle: https://boosty.to/{blog}/bundle/{id}
+  Files are saved to Downloads/boosty-downloader unless another path is set.
   Config: ~/.config/boosty-downloader/config.json
           %APPDATA%\\boosty-downloader\\config.json
-  Each post has an index.html. Do not rename post folders or .boosty.json.
+  Each post has index.html and post.json. Do not rename post folders or
+  .boosty.json.
 
-Downloaded
-  Check blog first. Download new posts, redownload updated posts, and download
-  missing content work only after a check. Redownload updated posts clears
-  those post folders and downloads them again.
-  Download / resume post fills in missing content. Redownload post clears the
-  post folder and downloads it again. That is also how to change the quality
-  of a video that is already saved.
+Tags and books (offline library, no network or tokens)
+  --list-tags                  Print all tags of the local library as JSON
+  --make-book <TAG>            Build book(s) from local posts with this tag
+  --blog <BLOG>                Filter by blog for --list-tags / --make-book
+  --book-format <LIST>         fb2, epub or fb2,epub (default fb2; only with --make-book)
+  --book-title <TITLE>         Title template with {tag}, {author}, {blog}
+                               (only with --make-book; default is the tag)
+  --book-dir <DIR>             Output directory for books
+                               (default <download-path>/books; only with --make-book)
+  --fetch                      With --make-book and --blog <BLOG>: fetch all blog
+                               posts with the tag via API before building the book
+  --json                       Print exactly one JSON summary line to stdout
 
 Notes
   A paid post without access is skipped. Audio and attached files need a token
-  even on a free post. Video quality is asked before each download (default
-  Ultra HD) and does not replace files that are already saved.
+  even on a free post. Video quality is chosen before each interactive
+  download (default Ultra HD) and does not replace files that are already saved.
+  Token files are read at runtime; updated tokens are written back atomically.
+  The refreshed access token is only persisted when --access-token-file is set
+  (or when all tokens come from config.json).
 ";
 
 pub fn print_error(e: &Error) {

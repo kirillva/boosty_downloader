@@ -30,6 +30,10 @@ pub struct PostRecord {
     pub last_checked_at: Option<i64>,
     #[serde(default)]
     pub is_paid: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub author: String,
 }
 
 pub fn sidecar_path(download_path: &Path, blog: &str) -> PathBuf {
@@ -97,6 +101,8 @@ pub async fn upsert_post(
     updated_at: i64,
     downloaded_options: &DownloadOptions,
     is_paid: bool,
+    tags: &[String],
+    author: &str,
 ) -> Result<()> {
     let mut index = load(download_path, blog).await?;
     index.blog = blog.to_string();
@@ -121,6 +127,8 @@ pub async fn upsert_post(
             downloaded_options: merged,
             last_checked_at: Some(Utc::now().timestamp()),
             is_paid,
+            tags: tags.to_vec(),
+            author: author.to_string(),
         },
     );
 
@@ -213,9 +221,21 @@ mod tests {
         fs::create_dir_all(&post_dir).await.unwrap();
 
         let opts: DownloadOptions = Arc::new(HashSet::from([DownloadOption::Images]));
-        upsert_post(&base, blog, post_id, "Title", folder, 1, 10, &opts, false)
-            .await
-            .unwrap();
+        upsert_post(
+            &base,
+            blog,
+            post_id,
+            "Title",
+            folder,
+            1,
+            10,
+            &opts,
+            false,
+            &[],
+            "",
+        )
+        .await
+        .unwrap();
 
         let resolved = resolve_post_folder(&base, blog, post_id)
             .await
@@ -234,6 +254,8 @@ mod tests {
             20,
             &more,
             true,
+            &["tag".to_string()],
+            "Ann",
         )
         .await
         .unwrap();
@@ -247,6 +269,46 @@ mod tests {
             rec.downloaded_options,
             vec![DownloadOption::Video, DownloadOption::Images]
         );
+        assert_eq!(rec.tags, vec!["tag".to_string()]);
+        assert_eq!(rec.author, "Ann");
+
+        let _ = fs::remove_dir_all(&base).await;
+    }
+
+    #[tokio::test]
+    async fn reads_old_sidecar_without_tags_and_author() {
+        let base = temp_base();
+        let blog = "author";
+        let blog_dir = base.join(blog);
+        fs::create_dir_all(&blog_dir).await.unwrap();
+        let old_sidecar = serde_json::json!({
+            "blog": blog,
+            "last_checked_at": 10,
+            "posts": {
+                "old-id": {
+                    "title": "Old title",
+                    "folder": "2024.01.01 Old [old-id]",
+                    "created_at": 1,
+                    "updated_at": 2,
+                    "downloaded_options": ["Images"],
+                    "last_checked_at": 3,
+                    "is_paid": false
+                }
+            }
+        });
+        fs::write(
+            sidecar_path(&base, blog),
+            serde_json::to_vec(&old_sidecar).unwrap(),
+        )
+        .await
+        .unwrap();
+
+        let index = load(&base, blog).await.unwrap();
+        let rec = &index.posts["old-id"];
+        assert_eq!(rec.title, "Old title");
+        assert_eq!(rec.folder, "2024.01.01 Old [old-id]");
+        assert!(rec.tags.is_empty());
+        assert!(rec.author.is_empty());
 
         let _ = fs::remove_dir_all(&base).await;
     }
@@ -257,7 +319,9 @@ mod tests {
         let blog = "author";
         let folder = "gone [id]";
         let opts: DownloadOptions = Arc::new(HashSet::new());
-        upsert_post(&base, blog, "id", "t", folder, 1, 1, &opts, false)
+        upsert_post(
+            &base, blog, "id", "t", folder, 1, 1, &opts, false, &[], "",
+        )
             .await
             .unwrap();
 

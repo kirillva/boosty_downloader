@@ -131,6 +131,8 @@ pub async fn refresh_blog(
                     stored.last_checked_at = Some(now);
                     stored.title = post.safe_title();
                     stored.is_paid = is_paid_post(&post);
+                    stored.tags = post.tags.iter().map(|t| t.title.clone()).collect();
+                    stored.author = post.user.name.clone();
                 }
                 let mut snap = snapshot_from_record(&download_path, blog, post_id, record, status);
                 snap.title = post.safe_title();

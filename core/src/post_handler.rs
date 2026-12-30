@@ -140,19 +140,22 @@ async fn process(
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
 
+    let tags: Vec<String> = post.tags.iter().map(|t| t.title.clone()).collect();
+    let author = post.user.name.clone();
     let page = PostPage {
         folder: post_folder_path,
         post_id: post.id.clone(),
         title: post_title.clone(),
         created_at: post.created_at,
-        author: post.user.name.clone(),
+        author: author.clone(),
         blog: post.user.blog_url.clone(),
-        tags: post.tags.iter().map(|t| t.title.clone()).collect(),
+        tags: tags.clone(),
         body,
         comments: Vec::new(),
     };
 
     post_page::write_post_page(&page).await?;
+    post_page::write_post_json(&page).await?;
 
     crate::blog_index::upsert_post(
         download_path,
@@ -164,6 +167,8 @@ async fn process(
         post.updated_at,
         &download_options,
         post.price > 0.0,
+        &tags,
+        &author,
     )
     .await?;
 
